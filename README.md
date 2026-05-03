@@ -55,16 +55,36 @@ npm run build
 npm run check
 ```
 
-## Docker
+## 🐳 Docker
 
+### Docker Compose (Recommended)
+Create a `docker-compose.yml` file and run:
+```yaml
+services:
+  anime-mcp:
+    image: ghcr.io/danish-mar/anime-mcp:latest
+    container_name: anime-mcp
+    restart: unless-stopped
+    ports:
+      - "6756:8080"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8080
+      - WEBUI_PASSWORD=your-secure-password
+      - WEBUI_SESSION_SECRET=your-secret-key
+```
+Then run:
+```bash
+docker compose up -d
+```
+
+### Docker CLI
 Build the image:
-
 ```bash
 docker build -t anime-mcp .
 ```
 
 Run it:
-
 ```bash
 docker run --rm \
   -p 8080:8080 \

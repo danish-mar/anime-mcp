@@ -1,0 +1,15 @@
+services:
+  anime-mcp:
+    image: ghcr.io/danish-mar/anime-mcp:latest
+    container_name: anime-mcp
+    restart: unless-stopped
+    ports:
+      - "6756:8080"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8080
+      - WEBUI_PASSWORD=your-secure-password
+      - WEBUI_SESSION_SECRET=a-very-long-and-random-secret-key
+      - WEBUI_TITLE=Anime Control Center
+    # Note: Ports must be within 1-65535 range. 
+    # Using 6756 here.
