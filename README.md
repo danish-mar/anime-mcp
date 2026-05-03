@@ -1,29 +1,28 @@
 # Anime MCP Server
+# 🌸 Anime MCP (Model Context Protocol)
 
-FastMCP-based MCP server for Anime integration, featuring a streamable HTTP transport and a password-protected WebUI.
+A production-ready Anime discovery and streaming MCP server. Ported from `ani-cli` logic and enriched with **Anilist** metadata. Features a built-in **Control Center Dashboard** with an interactive playground and embedded HLS video player.
 
-## What This Template Includes
+## ✨ Features
 
-- FastMCP server over streamable HTTP
-- TypeScript project structure with modular server code
-- EJS-based monitoring dashboard
-- TailwindCSS via CDN
-- Font Awesome icons
-- `.env`-based configuration
-- Example MCP tools
-- Health endpoint and protected WebUI routes
+- **MCP Integration**: Exposes `search_anime`, `get_episodes`, and `get_episode_sources` tools to any AI model.
+- **Rich Metadata**: Powered by Anilist, providing thumbnails, descriptions, genres, and community scores.
+- **Interactive Playground**: A full WebUI dashboard to search, browse episodes, and stream anime directly in your browser.
+- **HLS/MP4 Streaming**: Built-in support for multiple providers with resolution selection and native HLS playback via `hls.js`.
+- **Sub/Dub/Raw Support**: Full support for all translation modes across both MCP and WebUI.
+- **Secure**: Protected by session-based authentication.
 
-## Quick Start
+## 🚀 Quick Start
 
+### 1. Installation
 ```bash
 npm install
-cp .env.example .env
-npm run dev
 ```
 
-Open these URLs locally:
-
-- MCP endpoint: `http://127.0.0.1:8080/mcp`
+### 2. Configuration
+Copy `.env.example` to `.env` and configure your settings:
+```bash
+cp .env.example .env
 - Health check: `http://127.0.0.1:8080/health`
 - WebUI dashboard: `http://127.0.0.1:8080/dashboard`
 
