@@ -1,0 +1,302 @@
+<section class="space-y-8">
+  <div class="rounded-[2rem] border border-black/10 bg-white/80 p-8 shadow-panel backdrop-blur">
+    <div class="mb-5 flex items-center gap-3">
+      <i class="fa-solid fa-play text-accent"></i>
+      <h3 class="text-2xl font-semibold">Anime Playground</h3>
+    </div>
+    
+    <p class="mb-6 text-black/60">Search for anime, select episodes, and fetch streaming video URLs interactively to test the MCP integrations directly.</p>
+
+    <div class="grid gap-6 md:grid-cols-2">
+      <!-- Search Column -->
+      <div class="space-y-4">
+        <div class="flex gap-2">
+          <input type="text" id="playground-search-input" placeholder="Search for anime (e.g. banana fish)" class="flex-1 rounded-xl border border-black/10 px-4 py-2 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent" />
+          <button id="playground-search-btn" class="rounded-xl bg-ink px-4 py-2 text-white transition hover:bg-accent">Search</button>
+        </div>
+        <div id="playground-search-results" class="max-h-64 overflow-y-auto rounded-xl border border-black/5 bg-white space-y-1 p-2 hidden"></div>
+      </div>
+
+      <!-- Action Column -->
+      <div class="space-y-4 rounded-xl border border-black/5 bg-white p-5 hidden" id="playground-action-panel">
+        <h4 class="text-lg font-semibold" id="playground-anime-title"></h4>
+        <div id="playground-episode-container" class="hidden space-y-2">
+          <label class="block text-sm text-black/60">Language & Episode</label>
+          <div class="flex gap-2">
+            <select id="playground-mode-select" class="w-24 rounded-xl border border-black/10 px-3 py-2 focus:border-accent focus:outline-none"></select>
+            <select id="playground-episode-select" class="flex-1 rounded-xl border border-black/10 px-4 py-2 focus:border-accent focus:outline-none"></select>
+            <button id="playground-fetch-btn" class="rounded-xl bg-ink px-4 py-2 text-white transition hover:bg-accent">Get Sources</button>
+          </div>
+        </div>
+        <div id="playground-sources-container" class="hidden mt-4 space-y-3">
+          <p class="text-sm font-medium text-black/80">Streaming Sources:</p>
+          <div id="playground-sources-list" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>  <!-- Video Player Section -->
+  <div id="playground-player-container" class="mt-8 hidden rounded-[2rem] border border-black/10 bg-ink p-8 shadow-panel">
+    <div class="mb-5 flex items-center justify-between">
+      <h3 class="text-xl font-semibold text-white">Now Playing</h3>
+      <button id="playground-close-player" class="rounded-full bg-white/10 px-4 py-2 text-sm text-white transition hover:bg-white/20"><i class="fa-solid fa-xmark mr-2"></i>Close</button>
+    </div>
+    <video id="playground-video" controls class="w-full rounded-2xl bg-black aspect-video"></video>
+  </div>
+</section>
+
+<!-- Include hls.js for m3u8 playback -->
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const searchInput = document.getElementById('playground-search-input');
+    const searchBtn = document.getElementById('playground-search-btn');
+    const searchResults = document.getElementById('playground-search-results');
+    
+    const actionPanel = document.getElementById('playground-action-panel');
+    const animeTitle = document.getElementById('playground-anime-title');
+    const episodeContainer = document.getElementById('playground-episode-container');
+    const episodeSelect = document.getElementById('playground-episode-select');
+    const fetchBtn = document.getElementById('playground-fetch-btn');
+    
+    const sourcesContainer = document.getElementById('playground-sources-container');
+    const sourcesList = document.getElementById('playground-sources-list');
+
+    const playerContainer = document.getElementById('playground-player-container');
+    const videoElement = document.getElementById('playground-video');
+    const closePlayerBtn = document.getElementById('playground-close-player');
+
+    let currentShowId = null;
+    let hlsInstance = null;
+
+    closePlayerBtn.addEventListener('click', () => {
+      playerContainer.classList.add('hidden');
+      videoElement.pause();
+      if (hlsInstance) {
+        hlsInstance.destroy();
+        hlsInstance = null;
+      }
+      videoElement.src = "";
+    });
+
+    searchBtn.addEventListener('click', async () => {
+      const query = searchInput.value.trim();
+      if (!query) return;
+      
+      searchBtn.disabled = true;
+      searchBtn.textContent = "Searching...";
+      searchResults.classList.remove('hidden');
+      searchResults.innerHTML = '<p class="p-2 text-sm text-black/50">Loading...</p>';
+      
+      try {
+        const res = await fetch(`/api/anime/search?q=${encodeURIComponent(query)}`);
+        const data = await res.json();
+        
+        if (data.results && data.results.length > 0) {
+          searchResults.innerHTML = '';
+          data.results.forEach(anime => {
+            const btn = document.createElement('button');
+            btn.className = "w-full text-left p-3 text-sm rounded-xl hover:bg-black/5 transition border border-transparent hover:border-black/10 flex gap-4 items-start";
+            
+            let imgHtml = anime.thumbnail 
+              ? `<img src="${anime.thumbnail}" class="w-16 h-24 object-cover rounded-lg shadow-sm shrink-0" alt="Cover" loading="lazy" />`
+              : `<div class="w-16 h-24 bg-black/5 rounded-lg flex items-center justify-center shrink-0 text-black/30"><i class="fa-solid fa-image"></i></div>`;
+            
+            let genresHtml = anime.genres && anime.genres.length 
+              ? `<div class="flex flex-wrap gap-1 mt-2">${anime.genres.slice(0,3).map(g => `<span class="bg-accent/10 text-accent px-2 py-0.5 rounded-md text-[10px] font-medium">${g}</span>`).join('')}</div>`
+              : '';
+              
+            let scoreHtml = anime.score 
+              ? `<span class="text-amber-600 font-semibold text-xs flex items-center gap-1"><i class="fa-solid fa-star"></i>${anime.score}%</span>`
+              : '';
+
+            btn.innerHTML = `
+              ${imgHtml}
+              <div class="flex-1 min-w-0">
+                <div class="flex justify-between items-start gap-2">
+                  <h5 class="font-semibold text-base truncate">${anime.name}</h5>
+                  ${scoreHtml}
+                </div>
+                <p class="text-xs text-black/60 line-clamp-2 mt-1 leading-relaxed">${anime.description || 'No description available.'}</p>
+                ${genresHtml}
+              </div>
+            `;
+            
+            btn.onclick = () => selectAnime(anime);
+            searchResults.appendChild(btn);
+          });
+        } else {
+          searchResults.innerHTML = '<p class="p-2 text-sm text-black/50">No results found.</p>';
+        }
+      } catch (err) {
+        searchResults.innerHTML = '<p class="p-2 text-sm text-red-500">Error fetching results.</p>';
+      } finally {
+        searchBtn.disabled = false;
+        searchBtn.textContent = "Search";
+      }
+    });
+
+    searchInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') searchBtn.click();
+    });
+
+    let currentEpisodesData = null;
+    const modeSelect = document.getElementById('playground-mode-select');
+
+    function renderEpisodesList() {
+      const mode = modeSelect.value;
+      const eps = currentEpisodesData[mode] || [];
+      episodeSelect.innerHTML = '';
+      
+      const loadingText = animeTitle.querySelector('.loading-text');
+      
+      if (eps.length > 0) {
+        eps.forEach(ep => {
+          const opt = document.createElement('option');
+          opt.value = ep;
+          opt.textContent = `Episode ${ep}`;
+          episodeSelect.appendChild(opt);
+        });
+        if (loadingText) loadingText.textContent = `${eps.length} ${mode.toUpperCase()} Episodes Available`;
+        episodeContainer.classList.remove('hidden');
+      } else {
+        if (loadingText) loadingText.textContent = `No ${mode.toUpperCase()} episodes found`;
+      }
+    }
+
+    modeSelect.addEventListener('change', renderEpisodesList);
+
+    async function selectAnime(anime) {
+      currentShowId = anime.id;
+      actionPanel.classList.remove('hidden');
+      episodeContainer.classList.add('hidden');
+      sourcesContainer.classList.add('hidden');
+      
+      let imgHtml = anime.thumbnail 
+        ? `<img src="${anime.thumbnail}" class="w-12 h-16 object-cover rounded-lg shadow-sm shrink-0" alt="Cover" />`
+        : `<div class="w-12 h-16 bg-black/5 rounded-lg flex items-center justify-center shrink-0 text-black/30"><i class="fa-solid fa-image"></i></div>`;
+        
+      animeTitle.innerHTML = `
+        <div class="flex gap-4 items-center">
+          ${imgHtml}
+          <div>
+            <h4 class="text-lg font-semibold leading-tight">${anime.name}</h4>
+            <span class="text-xs text-black/50 font-medium loading-text">Loading episodes...</span>
+          </div>
+        </div>
+      `;
+      
+      try {
+        const res = await fetch(`/api/anime/episodes?showId=${encodeURIComponent(currentShowId)}`);
+        const data = await res.json();
+        
+        if (data.episodes) {
+          currentEpisodesData = data.episodes;
+          
+          modeSelect.innerHTML = '';
+          if (currentEpisodesData.sub && currentEpisodesData.sub.length > 0) {
+            const opt = document.createElement('option'); opt.value = 'sub'; opt.textContent = 'Sub'; modeSelect.appendChild(opt);
+          }
+          if (currentEpisodesData.dub && currentEpisodesData.dub.length > 0) {
+            const opt = document.createElement('option'); opt.value = 'dub'; opt.textContent = 'Dub'; modeSelect.appendChild(opt);
+          }
+          if (currentEpisodesData.raw && currentEpisodesData.raw.length > 0) {
+            const opt = document.createElement('option'); opt.value = 'raw'; opt.textContent = 'Raw'; modeSelect.appendChild(opt);
+          }
+          
+          if (modeSelect.options.length > 0) {
+            modeSelect.value = modeSelect.options[0].value;
+            renderEpisodesList();
+          } else {
+            const loadingText = animeTitle.querySelector('.loading-text');
+            if (loadingText) loadingText.textContent = "No episodes found";
+          }
+        } else {
+          const loadingText = animeTitle.querySelector('.loading-text');
+          if (loadingText) loadingText.textContent = "No episodes found";
+        }
+      } catch (e) {
+        const loadingText = animeTitle.querySelector('.loading-text');
+        if (loadingText) loadingText.textContent = "Error loading episodes";
+      }
+    }
+
+    fetchBtn.addEventListener('click', async () => {
+      if (!currentShowId) return;
+      const ep = episodeSelect.value;
+      const mode = modeSelect.value;
+      
+      fetchBtn.disabled = true;
+      fetchBtn.textContent = "Fetching...";
+      sourcesContainer.classList.remove('hidden');
+      sourcesList.innerHTML = '<p class="text-sm text-black/50">Loading sources...</p>';
+      
+      try {
+        const res = await fetch(`/api/anime/sources?showId=${encodeURIComponent(currentShowId)}&ep=${encodeURIComponent(ep)}&mode=${encodeURIComponent(mode)}`);
+        const data = await res.json();
+        
+        if (data.sources && data.sources.length > 0) {
+          sourcesList.innerHTML = '';
+          data.sources.forEach(src => {
+            const item = document.createElement('div');
+            item.className = "px-4 py-3 rounded-xl border border-black/10 bg-white/50 hover:bg-emerald-50 hover:border-emerald-200 transition";
+            item.innerHTML = `
+              <div class="flex items-center justify-between gap-4">
+                <div class="truncate">
+                  <span class="font-semibold block mb-1 text-black text-sm">${src.sourceName}</span>
+                  <a href="${src.sourceUrl}" target="_blank" class="text-xs text-emerald-700 hover:underline truncate block">Right-click & Save Link As... to download</a>
+                </div>
+                <button class="play-btn rounded-full bg-accent px-4 py-2 text-white text-xs font-semibold shadow-sm transition hover:scale-105">
+                  <i class="fa-solid fa-play mr-2"></i>Play
+                </button>
+              </div>
+            `;
+            
+            const playBtn = item.querySelector('.play-btn');
+            playBtn.addEventListener('click', () => {
+              playVideo(src.sourceUrl);
+            });
+            
+            sourcesList.appendChild(item);
+          });
+        } else {
+          sourcesList.innerHTML = '<p class="text-sm text-black/50">No sources found for this episode.</p>';
+        }
+      } catch (e) {
+        sourcesList.innerHTML = '<p class="text-sm text-red-500">Error loading sources.</p>';
+      } finally {
+        fetchBtn.disabled = false;
+        fetchBtn.textContent = "Get Sources";
+      }
+    });
+
+    function playVideo(url) {
+      playerContainer.classList.remove('hidden');
+      playerContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      
+      if (hlsInstance) {
+        hlsInstance.destroy();
+        hlsInstance = null;
+      }
+      
+      if (url.includes('.m3u8')) {
+        if (Hls.isSupported()) {
+          hlsInstance = new Hls();
+          hlsInstance.loadSource(url);
+          hlsInstance.attachMedia(videoElement);
+          hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
+            videoElement.play();
+          });
+        } else if (videoElement.canPlayType('application/vnd.apple.mpegurl')) {
+          videoElement.src = url;
+          videoElement.addEventListener('loadedmetadata', () => {
+            videoElement.play();
+          });
+        }
+      } else {
+        videoElement.src = url;
+        videoElement.play();
+      }
+    }
+  });
+</script>
