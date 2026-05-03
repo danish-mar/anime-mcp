@@ -1,6 +1,6 @@
 {
   "name": "anime-mcp",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "FastMCP-based MCP server for Anime integration",
   "main": "dist/index.js",
   "scripts": {
